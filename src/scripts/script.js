@@ -590,11 +590,7 @@ class AudioManager {
         this.playSound('click', 0.3); // Reusing click as typing sound for now, usually short
     }
 
-    /**
-     * 💡 What: Replaced MutationObserver and individual 'mouseenter' event listeners with a single global 'mouseover' delegation using a stateless relatedTarget check.
-     * 🎯 Why: MutationObservers watching the entire body for node additions are expensive. Attaching hundreds of individual event listeners wastes memory and slows down DOM insertion.
-     * 📊 Impact: O(1) event listeners instead of O(N). Eliminates constant DOM polling/mutation overhead, reducing idle CPU usage and garbage collection.
-     */
+
     handleMouseOver(e) {
         if (!this.enabled) return;
 
@@ -655,7 +651,51 @@ class HyperScrollIntro {
         this.config.loopSize = this.config.itemCount * this.config.zGap;
         
         // Use user's preferred texts with a brand touch
-        this.texts = ["KAITOARTZ", "IMPACT", "VELOCITY", "BRUTAL", "SYSTEM", "FUTURE", "DESIGN", "PIXEL", "HYPER", "NEON", "VOID"];
+        this.texts = ["KAITOARTZ", "GAMEDEV", "", "BRUTAL", "SYSTEM", "FUTURE", "DESIGN", "PIXEL", "HYPER", "NEON", "VOID"];
+        
+        // Configuration data for card previews and links
+        this.cardDataMap = {
+            "KAITOARTZ": {
+                image: ASSET_PATH + 'metadata/kaitoartz.webp',
+                link: 'https://github.com/kaitoartz'
+            },
+            "GAMEDEV": {
+                image: ASSET_PATH + 'projects/candyparty.webp',
+                link: 'https://kaitoartz.itch.io/'
+            },
+            "BRUTAL": {
+                image: ASSET_PATH + 'decals/sheet_1.png',
+                link: ''
+            },
+            "SYSTEM": {
+                image: ASSET_PATH + 'decals/sheet_2.png',
+                link: ''
+            },
+            "FUTURE": {
+                image: ASSET_PATH + 'decals/sheet_3.png',
+                link: ''
+            },
+            "DESIGN": {
+                image: ASSET_PATH + 'decals/sheet_4.png',
+                link: ''
+            },
+            "PIXEL": {
+                image: ASSET_PATH + 'projects/snowball.webp',
+                link: 'https://kaitoartz.itch.io/'
+            },
+            "HYPER": {
+                image: ASSET_PATH + 'projects/IstGames.webp',
+                link: 'https://istgames.netlify.app/'
+            },
+            "NEON": {
+                image: ASSET_PATH + 'projects/mediapipe.webp',
+                link: 'https://desarrolladorvr.github.io/'
+            },
+            "VOID": {
+                image: ASSET_PATH + 'projects/crehabitat.webp',
+                link: 'https://kaitoartz.itch.io/crehabitat'
+            }
+        };
         
         this.state = {
             scroll: 0,
@@ -744,15 +784,35 @@ class HyperScrollIntro {
                     lastOffset: -1
                 });
             } else {
-                const card = document.createElement('div');
-                card.className = 'intro-card';
+                const text = this.texts[i % this.texts.length] || 'SYSTEM';
+                const cardData = this.cardDataMap[text] || {
+                    image: ASSET_PATH + 'projects/crehabitat.webp',
+                    link: ''
+                };
+
+                const hasLink = Boolean(cardData.link);
+                const card = document.createElement(hasLink ? 'a' : 'div');
+                card.className = 'intro-card' + (hasLink ? ' is-link' : '');
+                if (hasLink) {
+                    card.href = cardData.link;
+                    card.target = '_blank';
+                    card.rel = 'noopener noreferrer';
+                }
+
                 const randId = Math.floor(Math.random() * 9999);
+                const headerIndicator = hasLink
+                    ? `<i class="fa-solid fa-arrow-up-right-from-square" style="color: var(--intro-accent); font-size: 0.8rem;"></i>`
+                    : `<div style="width: 10px; height: 10px; background: var(--intro-accent);"></div>`;
+
                 card.innerHTML = `
                     <div class="intro-card-header">
                         <span class="intro-card-id">ID-${randId}</span>
-                        <div style="width: 10px; height: 10px; background: var(--intro-accent);"></div>
+                        ${headerIndicator}
                     </div>
-                    <h2>${this.texts[i % this.texts.length]}</h2>
+                    <h2>${text}</h2>
+                    <div class="intro-card-preview">
+                        <img src="${cardData.image}" alt="${text} preview" loading="lazy" decoding="async" onerror="this.src='${ASSET_PATH}projects/crehabitat.webp'" />
+                    </div>
                     <div class="intro-card-footer">
                         <span>GRID: ${Math.floor(Math.random() * 10)}x${Math.floor(Math.random() * 10)}</span>
                         <span>DATA_SIZE: ${(Math.random() * 100).toFixed(1)}MB</span>
@@ -761,12 +821,11 @@ class HyperScrollIntro {
                 `;
                 el.appendChild(card);
 
-                // Spiral / Chaos positioning (User logic)
+                // Centered Spiral positioning
                 const angle = (i / this.config.itemCount) * Math.PI * 6;
-                const radius = 400 + Math.random() * 200;
-                const x = Math.cos(angle) * (this.winW * 0.3);
-                const y = Math.sin(angle) * (this.winH * 0.3);
-                const rot = (Math.random() - 0.5) * 30;
+                const x = Math.cos(angle) * (this.winW * 0.16);
+                const y = Math.sin(angle) * (this.winH * 0.16);
+                const rot = (Math.random() - 0.5) * 20;
 
                 this.items.push({
                     el, type: 'card',
@@ -775,6 +834,7 @@ class HyperScrollIntro {
                     baseZ: -i * this.config.zGap,
                     currentAlpha: -1,
                     currentTrans: null,
+                    currentPointerEvents: null,
                     lastVizZ: -9999,
                     lastStretch: -1,
                     lastFloat: -1,
@@ -962,17 +1022,6 @@ class HyperScrollIntro {
             // Use deterministic frame count instead of erratic time check
             const fps = Math.round(1000 / delta) || 60;
             
-            /**
-             * 💡 What: Replaced innerText with textContent in the RAF loop.
-             * 🎯 Why: innerText triggers synchronous layout calculations (reflow) because it considers CSS styling (hidden text, text-transform). textContent directly modifies the text node, avoiding reflows in this hot path.
-             * 📊 Impact: Prevents layout thrashing during the high-frequency HUD updates in the requestAnimationFrame loop.
-             */
-            // HUD Updates Throttled
-            /**
-             * 💡 What: Replaced layout-aware `.innerText` with layout-agnostic `.textContent` for HUD updates.
-             * 🎯 Why: `.innerText` triggers expensive synchronous style recalculations (layout thrashing), which kills frame rates inside requestAnimationFrame loops.
-             * 📊 Impact: Prevents forced reflows up to 60 times per second, freeing up main thread CPU time for rendering.
-             */
             if (this.frameCount % 10 === 0) {
                 if (this.feedbackFPS) this.feedbackFPS.textContent = fps;
                 if (this.feedbackVel) this.feedbackVel.textContent = Math.abs(this.state.velocity).toFixed(2);
@@ -1082,6 +1131,14 @@ class HyperScrollIntro {
                     if (this.config.isLowSpec) item.el.style.display = alpha <= 0 ? 'none' : 'flex';
                 }
 
+                // Interaction Management: Enable pointer events only for cards visibly in front of camera
+                const canInteract = alpha > 0.25 && vizZ < 150 && vizZ > -2500;
+                const pointerEventsVal = canInteract ? 'auto' : 'none';
+                if (item.currentPointerEvents !== pointerEventsVal) {
+                    item.el.style.pointerEvents = pointerEventsVal;
+                    item.currentPointerEvents = pointerEventsVal;
+                }
+
                 if (alpha > 0) {
                     let stretch = 1;
                     if (item.type === 'star') {
@@ -1121,21 +1178,23 @@ class HyperScrollIntro {
                             trans += ` rotateZ(${item.rot}deg)`;
                         } else {
                             // Card Logic
-                            if (this.isHyperEnabled) {
-                                /**
-                                 * 💡 What: Replaced DOM query `item.el.querySelector` inside requestAnimationFrame with a cached reference `item.cardEl`, and added state tracking `item.isCardActive` to prevent redundant `classList.toggle` calls.
-                                 * 🎯 Why: Querying the DOM and invoking classList operations on every frame (60fps) for multiple elements causes layout thrashing and unnecessary CPU overhead.
-                                 * 📊 Impact: Eliminates O(N) DOM queries and DOM writes per frame, ensuring smoother 60fps rendering during the intro sequence.
-                                 */
-                                // AUTO-ANIMATION: Trigger .is-active when card is in focus range
-                                if (item.cardEl) {
+                            if (item.cardEl) {
+                                const isMobile = performanceManager.hardware.isMobile;
+                                if (isMobile) {
+                                    // Mobile: Auto-trigger .is-active (green border) when in focus range
                                     const isInFocus = vizZ > -400 && vizZ < 400;
                                     if (item.isCardActive !== isInFocus) {
                                         item.cardEl.classList.toggle('is-active', isInFocus);
                                         item.isCardActive = isInFocus;
                                     }
+                                } else if (item.isCardActive) {
+                                    // Desktop: Hover handles border color via CSS; ensure .is-active is cleared
+                                    item.cardEl.classList.remove('is-active');
+                                    item.isCardActive = false;
                                 }
+                            }
 
+                            if (this.isHyperEnabled) {
                                 trans += ` rotateZ(${item.rot}deg) rotateY(${float}deg)`;
                                 item.lastFloat = float;
                             } else {
@@ -1330,11 +1389,6 @@ function startBootSequence() {
 
 // ========== SYSTEM TIME ==========
 const updateSystemTime = () => {
-    /**
-     * 💡 What: Added early return when the document is hidden.
-     * 🎯 Why: setInterval runs in the background. Avoiding DOM queries and string manipulation when the tab is hidden saves CPU/battery.
-     * 📊 Impact: Zero execution overhead for system time updates when off-screen.
-     */
     if (document.hidden) return;
     const el = document.getElementById('systemTime');
     if (el) el.textContent = new Date().toTimeString().split(' ')[0];
@@ -1351,11 +1405,6 @@ document.addEventListener('DOMContentLoaded', () => {
 const animateCounter = (element, target, duration = 1500) => {
     let startTimestamp = null;
 
-    /**
-     * 💡 What: Replaced setInterval with requestAnimationFrame for UI counting animation.
-     * 🎯 Why: setInterval operates independently of the screen refresh rate, causing visual jitter and running even when the tab is backgrounded. requestAnimationFrame guarantees smooth execution matched to the monitor's refresh rate and pauses when off-screen.
-     * 📊 Impact: Eliminates micro-stutters during count-up animations and reduces background CPU/battery usage to 0.
-     */
     const step = (timestamp) => {
         if (!startTimestamp) startTimestamp = timestamp;
         const progress = Math.min((timestamp - startTimestamp) / duration, 1);
@@ -1407,11 +1456,6 @@ const consoleMessages = [
 ];
 
 function addConsoleLine() {
-    /**
-     * 💡 What: Added early return when the document is hidden.
-     * 🎯 Why: setInterval runs in the background. Avoiding DOM element creation and DOM manipulation when the tab is hidden saves CPU/battery and prevents unnecessary reflows/garbage collection.
-     * 📊 Impact: Zero execution overhead for console feed updates when off-screen.
-     */
     if (document.hidden) return;
 
     const now = new Date();
@@ -1518,11 +1562,6 @@ console.log(
 
 // ========== GLITCH EFFECT TRIGGER ==========
 // ========== GLITCH EFFECT TRIGGER & TEXT DECODING ==========
-/**
- * 💡 What: Replaced setInterval with requestAnimationFrame in triggerGlitch text animation.
- * 🎯 Why: setInterval operates independently of screen refresh rate, causing visual jitter and running off-screen. RAF ensures smooth execution and pauses when off-screen.
- * 📊 Impact: Eliminates visual jitter and background CPU waste.
- */
 function triggerGlitch(element, force = false) {
     // Check performance settings unless forced
     if (!force && typeof performanceManager !== 'undefined' && !performanceManager.effects.glitch) return;
@@ -1586,11 +1625,6 @@ function decodeTextElements() {
     });
 }
 
-/**
- * 💡 What: Cached the DOM element and conditionally triggered the glitch interval.
- * 🎯 Why: Querying the DOM via querySelector every 10 seconds and firing the interval when the document is hidden consumes unnecessary cycles.
- * 📊 Impact: O(1) DOM lookup instead of O(N), plus zero background CPU usage when off-screen.
- */
 document.addEventListener('DOMContentLoaded', () => {
     const mainTitleEl = document.querySelector('.main-title');
     if (!mainTitleEl) return;
@@ -1641,11 +1675,6 @@ document.querySelectorAll('.link-block').forEach((link, index) => {
 // ========== PERFORMANCE MONITORING ==========
 if ('PerformanceObserver' in window) {
     const perfObserver = new PerformanceObserver((list) => {
-        /**
-         * 💡 What: Use `getEntriesByType('largest-contentful-paint')` instead of iterating and filtering over `getEntries()`.
-         * 🎯 Why: `getEntries()` returns an array of all performance entries. Iterating and filtering this array in Javascript adds unnecessary overhead. `getEntriesByType` performs the filtering natively and more efficiently.
-         * 📊 Impact: Eliminates a potentially large and redundant array iteration loop, reducing CPU overhead during performance monitoring callbacks.
-         */
         for (const entry of list.getEntriesByType('largest-contentful-paint')) {
             console.log(`%c>> LCP: ${entry.renderTime || entry.loadTime}ms`,
                 'color: #39FF14; font-family: monospace; font-size: 11px;');
@@ -1976,11 +2005,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // ========== TERMINAL SYSTEM ==========
 class Terminal {
-    /**
-     * 💡 What: Store static file content on the class instead of recreating it inside `readFile()`.
-     * 🎯 Why: Re-declaring object literals inside methods that can be called repeatedly wastes memory and forces the garbage collector to work harder.
-     * 📊 Impact: O(1) memory allocation vs O(N) allocations for repeated file reading.
-     */
     static FILES = {
         'README.txt': 'Welcome to KAITOARTZ terminal interface. Type "help" for commands.',
         'about.txt': 'VR Developer specializing in immersive experiences and real-time rendering.',
@@ -2444,12 +2468,6 @@ class TechnicalBackground {
 
         this.updateLoop = this.updateLoop.bind(this);
     }
-
-    /**
-     * 💡 What: Replaced setInterval with a requestAnimationFrame loop gated by IntersectionObserver and cached DOM references.
-     * 🎯 Why: setInterval runs unconditionally, even when the background is off-screen or the tab is inactive. Querying the DOM every second is also inefficient.
-     * 📊 Impact: Prevents wasted CPU cycles and layout thrashing by only updating the DOM when the component is visible, and eliminates O(N) DOM queries by caching elements on initialization.
-     */
     init() {
         this.container = document.querySelector('.tech-background');
         if (!this.container) return;
